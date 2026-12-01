@@ -191,7 +191,7 @@ export async function buildPayrollPrecheck(payrollMonth: string): Promise<Preche
     },
     select: {
       id: true, name: true, employeeCode: true, status: true, lastWorkingDay: true, pfZeroWage: true,
-      excludeFromPayroll: true, excludeFromPayrollReason: true,
+      excludeFromPayroll: true, excludeFromPayrollReason: true, isTrainee: true, joiningDate: true,
       fnfWizardSession: { select: { status: true } },
       fnfSettlement:    { select: { status: true } },
     },
@@ -203,6 +203,7 @@ export async function buildPayrollPrecheck(payrollMonth: string): Promise<Preche
     else if (o.pfZeroWage) reason = 'Unpaid leave — PF reported with 0 wages'
     else if (o.fnfWizardSession?.status === 'COMPLETED' || ['APPROVED', 'SETTLED'].includes(o.fnfSettlement?.status)) reason = 'Final settlement done'
     else if (o.lastWorkingDay && new Date(o.lastWorkingDay) < new Date(cycleStart)) reason = `Left before cycle (${d10(o.lastWorkingDay)})`
+    else if (o.isTrainee && ['ACTIVE', 'ON_NOTICE'].includes(o.status) && o.joiningDate) reason = `Trainee first month — unpaid (joined ${d10(o.joiningDate)})`
     else if (!['ACTIVE', 'ON_NOTICE'].includes(o.status) && o.lastWorkingDay) reason = `${o.status} — left ${d10(o.lastWorkingDay)} (salary via F&F)`
     return { id: o.id, name: clean(o.name), employeeCode: o.employeeCode, status: o.status, reason }
   })

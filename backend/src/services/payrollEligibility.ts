@@ -16,9 +16,26 @@ export async function getPayrollEligibleEmployees(cycleStart: Date, extraWhere: 
     },
     orderBy: { name: 'asc' },
   })
-  const eligible = employees.filter(e => isPayrollEligible(e, cycleStart))
+  const end = cycleEnd ?? defaultCycleEnd(cycleStart)
+  const eligible = employees
+    .filter(e => isPayrollEligible(e, cycleStart))
+    .map(e => applyTraineeFirstMonth(e, end))
+    .filter((e): e is NonNullable<typeof e> => e !== null)
   const converted = await getConvertedTraineesForCycle(cycleStart, cycleEnd, extraWhere)
   return [...eligible, ...converted].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+// ─── TRAINEE FIRST MONTH (policy) ────────────────────────────────────────────
+// Trainees are not paid for their first month. Stipend starts one month after
+// joining. joiningDate is shifted in memory only, so proration starts there.
+// Trainee whose paid start falls after cycle end is left out of the run.
+
+function applyTraineeFirstMonth<T extends { isTrainee?: boolean | null; convertedToEmployeeId?: string | null; joiningDate: Date }>(emp: T, cycleEnd: Date): T | null {
+  if (!emp.isTrainee || emp.convertedToEmployeeId || !emp.joiningDate) return emp
+  const paidFrom = new Date(emp.joiningDate)
+  paidFrom.setMonth(paidFrom.getMonth() + 1)
+  if (paidFrom > new Date(cycleEnd)) return null
+  return { ...emp, joiningDate: paidFrom }
 }
 
 // ─── CONVERTED TRAINEES ──────────────────────────────────────────────────────
