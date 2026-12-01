@@ -103,7 +103,8 @@ export function computeSalary(input: SalaryFormulaInput): SalaryFormulaOutput {
 
   // Employee deductions — inside Gross
   const employeePf  = Math.min(ri(basic * DEFAULT_PF_RATE), pfCap)
-  const employeeEsi = esiApplies ? ri(basic * esiEmployeeRate) : 0
+  // ESIC rounds employee contribution up to the next rupee (matches payroll engine)
+  const employeeEsi = esiApplies ? esiCeil(basic * esiEmployeeRate) : 0
 
   const netEstimate = r2(grandTotal - employeePf - employeeEsi)
 
@@ -112,4 +113,9 @@ export function computeSalary(input: SalaryFormulaInput): SalaryFormulaOutput {
     employerPf, employerEsi, employeePf, employeeEsi,
     annualBonus, esiApplies, netEstimate,
   }
+}
+
+/** ESIC rounds contributions up to the next higher rupee */
+export function esiCeil(amount: number): number {
+  return Math.ceil(Math.round(amount * 100) / 100)
 }

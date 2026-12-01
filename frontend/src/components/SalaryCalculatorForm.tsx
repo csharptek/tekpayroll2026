@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import api from '../services/api'
 import { RotateCcw, AlertTriangle, Info } from 'lucide-react'
 import { Rupee } from './ui'
-import { computeSalary, ri, r2, pfCapFromConfig, DEFAULT_PF_RATE, DEFAULT_ESI_EMPLOYEE_RATE, DEFAULT_ESI_EMPLOYER_RATE, DEFAULT_ESI_THRESHOLD } from '../utils/salaryFormula'
+import { computeSalary, esiCeil, ri, r2, pfCapFromConfig, DEFAULT_PF_RATE, DEFAULT_ESI_EMPLOYEE_RATE, DEFAULT_ESI_EMPLOYER_RATE, DEFAULT_ESI_THRESHOLD } from '../utils/salaryFormula'
 
 export interface SalaryOutput {
   annualCtc:        number
@@ -87,7 +87,7 @@ export default function SalaryCalculatorForm({ onChange, initialValues, showInst
   const remainder     = r2(grandTotal - allocated)
   const isOver        = remainder < -1
   const esiApplies    = initialized && components.basic > 0 && components.basic < esiThreshold
-  const employeeEsi   = esiApplies ? ri(components.basic * esiEmployeeRate) : 0
+  const employeeEsi   = esiApplies ? esiCeil(components.basic * esiEmployeeRate) : 0
   const employerEsi   = esiApplies ? ri(components.basic * esiEmployerRate) : 0
   const totalCtcCheck = ctc
   const netEstimate   = r2(grandTotal - employeePf - employeeEsi)
