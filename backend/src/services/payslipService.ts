@@ -1,4 +1,5 @@
 import { prisma } from '../utils/prisma'
+import { isConvertedTraineeStub } from './payrollEligibility'
 import { generatePayslipHTML, PayslipYtd } from './payslipTemplate'
 import { uploadPayslipPdf, downloadPayslipPdf, payslipSasUrl } from '../utils/payslipBlob'
 
@@ -183,6 +184,8 @@ export async function generateAndDeliverPayslips(
   const errors: { employeeId: string; name: string; error: string }[] = []
 
   for (const entry of entries) {
+    // Stipend stub of a trainee converted mid-cycle: paid, but no payslip
+    if (await isConvertedTraineeStub(entry.employee as any, entry.cycle.cycleStart, entry.cycle.cycleEnd)) continue
     try {
       // Fetch leave balance for payslip
       let leaveBalance: any = undefined

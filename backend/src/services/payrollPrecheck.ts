@@ -69,7 +69,7 @@ export async function buildPayrollPrecheck(payrollMonth: string): Promise<Preche
   const endOfDay   = new Date(cycleEnd); endOfDay.setHours(23, 59, 59, 999)
 
   const [eligible, skips] = await Promise.all([
-    getPayrollEligibleEmployees(cycleStart),
+    getPayrollEligibleEmployees(cycleStart, {}, cycleEnd),
     prisma.payrollSkip.findMany({ where: { payrollMonth }, select: { employeeId: true, reason: true } }),
   ])
   const skipMap  = new Map(skips.map(s => [s.employeeId, s.reason || 'Skipped']))

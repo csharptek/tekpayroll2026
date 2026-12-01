@@ -93,7 +93,7 @@ payrollRouter.post('/cycles/:id/run', requireSuperAdmin, async (req, res) => {
   const onlyIds: string[] | null = Array.isArray(req.body?.employeeIds) && req.body.employeeIds.length
     ? req.body.employeeIds.map(String)
     : null
-  const employees = await getPayrollEligibleEmployees(cycle.cycleStart, onlyIds ? { id: { in: onlyIds } } : {})
+  const employees = await getPayrollEligibleEmployees(cycle.cycleStart, onlyIds ? { id: { in: onlyIds } } : {}, cycle.cycleEnd)
   if (onlyIds && employees.length === 0) throw new AppError('Selected employees are not eligible for this payroll', 400)
 
   // Fetch skipped employees for this month
@@ -316,7 +316,7 @@ payrollRouter.post('/dry-run', requireSuperAdmin, async (req, res) => {
 
   // Fetch shared data once upfront
   const [allEmployees, esiConfig, skippedSkips] = await Promise.all([
-    getPayrollEligibleEmployees(start),
+    getPayrollEligibleEmployees(start, {}, end),
     getEsiConfig(),
     prisma.payrollSkip.findMany({ where: { payrollMonth }, select: { employeeId: true } }),
   ])
@@ -816,7 +816,7 @@ payrollRouter.get('/cycles/:id/pf-sheet/employees', requireSuperAdmin, async (re
   const monthEnd = new Date(cycle.cycleEnd); monthEnd.setHours(23, 59, 59, 999)
   const sel = { id: true, name: true, employeeCode: true, department: true, status: true, pfZeroWage: true, lastWorkingDay: true }
   const [eligible, exitedInMonth, unpaidLeave, skips] = await Promise.all([
-    getPayrollEligibleEmployees(cycle.cycleStart, { id: { notIn: entryIds } }),
+    getPayrollEligibleEmployees(cycle.cycleStart, { id: { notIn: entryIds } }, cycle.cycleEnd),
     prisma.employee.findMany({
       where: { id: { notIn: entryIds }, lastWorkingDay: { gte: cycle.cycleStart, lte: monthEnd }, isTrainee: false, excludeFromPayroll: false },
       select: sel,

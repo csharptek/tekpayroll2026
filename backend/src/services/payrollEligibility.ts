@@ -7,7 +7,7 @@ import { prisma } from '../utils/prisma'
 //   • F&F already done (wizard COMPLETED, or settlement APPROVED / SETTLED)
 //   • Last working day before the cycle starts
 
-export async function getPayrollEligibleEmployees(cycleStart: Date, extraWhere: any = {}) {
+export async function getPayrollEligibleEmployees(cycleStart: Date, extraWhere: any = {}, cycleEnd?: Date) {
   const employees = await prisma.employee.findMany({
     where: { status: { in: ['ACTIVE', 'ON_NOTICE'] }, ...extraWhere },
     include: {
@@ -16,7 +16,66 @@ export async function getPayrollEligibleEmployees(cycleStart: Date, extraWhere: 
     },
     orderBy: { name: 'asc' },
   })
-  return employees.filter(e => isPayrollEligible(e, cycleStart))
+  const eligible = employees.filter(e => isPayrollEligible(e, cycleStart))
+  const converted = await getConvertedTraineesForCycle(cycleStart, cycleEnd, extraWhere)
+  return [...eligible, ...converted].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+// ─── CONVERTED TRAINEES ──────────────────────────────────────────────────────
+// A trainee converted to employee mid-cycle has two records. The trainee
+// record (INACTIVE) is paid stipend from cycle start up to the day before the
+// employee joining date. lastWorkingDay is overridden in memory only.
+
+function defaultCycleEnd(cycleStart: Date): Date {
+  const d = new Date(cycleStart)
+  d.setMonth(d.getMonth() + 1)
+  d.setDate(d.getDate() - 1)
+  return d
+}
+
+export async function getConvertedTraineesForCycle(cycleStart: Date, cycleEnd?: Date, extraWhere: any = {}) {
+  const end = cycleEnd ?? defaultCycleEnd(cycleStart)
+  const trainees = await prisma.employee.findMany({
+    where: {
+      ...extraWhere,
+      isTrainee: true,
+      excludeFromPayroll: false,
+      convertedToEmployeeId: { not: null },
+    },
+    include: {
+      fnfWizardSession: { select: { status: true } },
+      fnfSettlement:    { select: { status: true } },
+    },
+  })
+  if (trainees.length === 0) return []
+
+  const targets = await prisma.employee.findMany({
+    where:  { id: { in: trainees.map(t => t.convertedToEmployeeId as string) } },
+    select: { id: true, joiningDate: true },
+  })
+  const joinMap = new Map<string, Date>(targets.map((t: any) => [t.id as string, t.joiningDate as Date]))
+
+  const out: typeof trainees = []
+  for (const t of trainees) {
+    const join = joinMap.get(t.convertedToEmployeeId as string)
+    if (!join) continue
+    const j = new Date(join as Date)
+    // Employee must join after cycle start (trainee worked at least 1 day) and within the cycle
+    if (j <= new Date(cycleStart) || j > new Date(end)) continue
+    const lwd = new Date(j)
+    lwd.setDate(lwd.getDate() - 1)
+    out.push({ ...t, lastWorkingDay: lwd })
+  }
+  return out
+}
+
+// True if the trainee record was converted within this cycle (stipend stub — no payslip)
+export async function isConvertedTraineeStub(emp: { isTrainee?: boolean | null; convertedToEmployeeId?: string | null }, cycleStart: Date, cycleEnd: Date): Promise<boolean> {
+  if (!emp.isTrainee || !emp.convertedToEmployeeId) return false
+  const target = await prisma.employee.findUnique({ where: { id: emp.convertedToEmployeeId }, select: { joiningDate: true } })
+  if (!target?.joiningDate) return false
+  const j = new Date(target.joiningDate)
+  return j > new Date(cycleStart) && j <= new Date(cycleEnd)
 }
 
 export function isPayrollEligible(emp: any, cycleStart: Date): boolean {

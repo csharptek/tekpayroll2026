@@ -66,7 +66,7 @@ export async function cronRunPayroll(triggeredBy: 'cron' | 'manual' = 'cron') {
 
     const { calculatePayrollForEmployee } = await import('./payrollEngine')
     await syncLeaveLopForCycle(cycle as any)
-    const eligibleAll = await getPayrollEligibleEmployees(cycle.cycleStart)
+    const eligibleAll = await getPayrollEligibleEmployees(cycle.cycleStart, {}, cycle.cycleEnd)
 
     // Respect payroll skips (same as manual run). Switch: AUTO_RUN_RESPECT_SKIPS (default ON)
     const respectCfg = await prisma.systemConfig.findUnique({ where: { key: 'AUTO_RUN_RESPECT_SKIPS' } })
