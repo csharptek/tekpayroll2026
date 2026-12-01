@@ -5,6 +5,7 @@ import { AppError } from '../middleware/errorHandler';
 import { createAuditLog } from '../middleware/audit';
 import { AuditAction, EmployeeStatus } from '@prisma/client';
 import { z } from 'zod';
+import { payslipSasUrl } from '../utils/payslipBlob';
 
 export const employeeRouter = Router();
 employeeRouter.use(authenticate);
@@ -629,11 +630,14 @@ employeeRouter.get('/:id/payroll-history', async (req, res) => {
     where: { employeeId: req.params.id },
     include: {
       cycle: { select: { payrollMonth: true, status: true } },
-      payslip: { select: { status: true, pdfUrl: true } },
+      payslip: { select: { status: true, pdfUrl: true, pdfKey: true } },
     },
     orderBy: { createdAt: 'desc' },
   });
 
+  for (const e of entries as any[]) {
+    if (e.payslip?.pdfKey) e.payslip.pdfUrl = payslipSasUrl(e.payslip.pdfKey)
+  }
   res.json({ success: true, data: entries });
 });
 

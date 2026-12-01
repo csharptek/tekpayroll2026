@@ -24,7 +24,9 @@ payslipRouter.get('/employee/:employeeId', async (req, res) => {
     orderBy: { createdAt: 'desc' },
   })
 
-  res.json({ success: true, data: payslips })
+  // Stored pdfUrl signatures can go stale — always return a freshly signed URL
+  const data = payslips.map(p => ({ ...p, pdfUrl: p.pdfKey ? payslipSasUrl(p.pdfKey) : p.pdfUrl }))
+  res.json({ success: true, data })
 })
 
 // GET F&F settlement statement for a specific employee (self-service + HR)
@@ -65,7 +67,7 @@ payslipRouter.get('/:id', async (req, res) => {
     throw new AppError('Access denied', 403)
   }
 
-  res.json({ success: true, data: payslip })
+  res.json({ success: true, data: { ...payslip, pdfUrl: payslip.pdfKey ? payslipSasUrl(payslip.pdfKey) : payslip.pdfUrl } })
 })
 
 // GET fresh preview (SAS) URL for a payslip

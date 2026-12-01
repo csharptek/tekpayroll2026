@@ -7,6 +7,7 @@ import { AuditAction, PayrollStatus } from '@prisma/client'
 import { calculatePayrollForEmployee, isBonusMonth, getEsiConfig, getSalaryInputForDate } from '../services/payrollEngine'
 import { buildEntryRows, buildExtraRows, getExtraMeta, writePfSheet, writeEcr, writeEsic } from '../services/pfSheetService'
 import { saveFile, readFile, deleteFile } from '../utils/fileStorage'
+import { payslipSasUrl } from '../utils/payslipBlob'
 import { getPayrollEligibleEmployees, syncLeaveLopForCycle } from '../services/payrollEligibility'
 import { buildPayrollPrecheck, defaultPrecheckMonth } from '../services/payrollPrecheck'
 
@@ -32,12 +33,15 @@ payrollRouter.get("/cycles/:id", requireSuperAdmin, async (req, res) => {
       entries: {
         include: {
           employee: { select: { id: true, name: true, employeeCode: true, department: true } },
-          payslip: { select: { id: true, status: true, pdfUrl: true, generatedAt: true, emailedAt: true } },
+          payslip: { select: { id: true, status: true, pdfUrl: true, pdfKey: true, generatedAt: true, emailedAt: true } },
         },
       },
     },
   })
   if (!cycle) throw new AppError('Payroll cycle not found', 404)
+  for (const e of cycle.entries as any[]) {
+    if (e.payslip?.pdfKey) e.payslip.pdfUrl = payslipSasUrl(e.payslip.pdfKey)
+  }
   res.json({ success: true, data: cycle })
 })
 
