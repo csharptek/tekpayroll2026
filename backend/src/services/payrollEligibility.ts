@@ -1,4 +1,5 @@
 import { prisma } from '../utils/prisma'
+import { dayOf, payrollMonthBounds } from './payrollEngine'
 
 // ─── PAYROLL ELIGIBILITY ─────────────────────────────────────────────────────
 // Single source of truth for which employees a payroll cycle picks up.
@@ -18,7 +19,7 @@ export async function getPayrollEligibleEmployees(cycleStart: Date, extraWhere: 
   })
   const end = cycleEnd ?? defaultCycleEnd(cycleStart)
   const eligible = employees
-    .filter(e => isPayrollEligible(e, cycleStart))
+    .filter(e => isPayrollEligible(e, cycleStart, end))
     .map(e => applyTraineeFirstMonth(e, end))
     .filter((e): e is NonNullable<typeof e> => e !== null)
   const converted = await getConvertedTraineesForCycle(cycleStart, cycleEnd, extraWhere)
@@ -34,7 +35,7 @@ function applyTraineeFirstMonth<T extends { isTrainee?: boolean | null; converte
   if (!emp.isTrainee || emp.convertedToEmployeeId || !emp.joiningDate) return emp
   const paidFrom = new Date(emp.joiningDate)
   paidFrom.setMonth(paidFrom.getMonth() + 1)
-  if (paidFrom > new Date(cycleEnd)) return null
+  if (dayOf(paidFrom) > payrollMonthBounds(new Date(cycleEnd)).monthEnd) return null
   return { ...emp, joiningDate: paidFrom }
 }
 
@@ -76,9 +77,10 @@ export async function getConvertedTraineesForCycle(cycleStart: Date, cycleEnd?: 
   for (const t of trainees) {
     const join = joinMap.get(t.convertedToEmployeeId as string)
     if (!join) continue
-    const j = new Date(join as Date)
-    // Employee must join after cycle start (trainee worked at least 1 day) and within the cycle
-    if (j <= new Date(cycleStart) || j > new Date(end)) continue
+    const j = dayOf(join as Date)
+    const { monthStart, monthEnd } = payrollMonthBounds(new Date(end))
+    // Employee must join after month start (trainee worked at least 1 day) and within the payroll month
+    if (j <= monthStart || j > monthEnd) continue
     const lwd = new Date(j)
     lwd.setDate(lwd.getDate() - 1)
     out.push({ ...t, lastWorkingDay: lwd })
@@ -91,17 +93,20 @@ export async function isConvertedTraineeStub(emp: { isTrainee?: boolean | null; 
   if (!emp.isTrainee || !emp.convertedToEmployeeId) return false
   const target = await prisma.employee.findUnique({ where: { id: emp.convertedToEmployeeId }, select: { joiningDate: true } })
   if (!target?.joiningDate) return false
-  const j = new Date(target.joiningDate)
-  return j > new Date(cycleStart) && j <= new Date(cycleEnd)
+  const j = dayOf(target.joiningDate)
+  const { monthStart, monthEnd } = payrollMonthBounds(new Date(cycleEnd))
+  return j > monthStart && j <= monthEnd
 }
 
-export function isPayrollEligible(emp: any, cycleStart: Date): boolean {
+export function isPayrollEligible(emp: any, cycleStart: Date, cycleEnd?: Date): boolean {
   if (!['ACTIVE', 'ON_NOTICE'].includes(emp.status)) return false
   if (emp.pfZeroWage) return false
   if (emp.excludeFromPayroll) return false
   if (emp.fnfWizardSession?.status === 'COMPLETED') return false
   if (emp.fnfSettlement && ['APPROVED', 'SETTLED'].includes(emp.fnfSettlement.status)) return false
-  if (emp.lastWorkingDay && new Date(emp.lastWorkingDay) < new Date(cycleStart)) return false
+  const monthStart = payrollMonthBounds(cycleEnd ?? defaultCycleEnd(cycleStart)).monthStart
+  if (emp.lastWorkingDay && dayOf(emp.lastWorkingDay) < monthStart) return false
+  if (emp.joiningDate && dayOf(emp.joiningDate) > payrollMonthBounds(cycleEnd ?? defaultCycleEnd(cycleStart)).monthEnd) return false
   return true
 }
 

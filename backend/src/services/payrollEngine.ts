@@ -227,27 +227,44 @@ export function computeSalaryStructure(
 
 // ─── PRORATION ───────────────────────────────────────────────────────────────
 
+// Salary is paid for the calendar month (1st → last day) of the payroll month.
+// The 26th–25th cycle is only the attendance/LOP cut-off. Payroll month is
+// derived from cycleEnd (cycle 26 Oct–25 Nov → November).
+export function payrollMonthBounds(cycleEnd: Date): { monthStart: Date; monthEnd: Date } {
+  const e = dayOf(cycleEnd)
+  const monthStart = new Date(Date.UTC(e.getUTCFullYear(), e.getUTCMonth(), 1))
+  const monthEnd   = new Date(Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 0))
+  return { monthStart, monthEnd }
+}
+
+// Normalise to UTC midnight of nearest day (handles IST-midnight stored as 18:30Z)
+export function dayOf(d: Date): Date {
+  return new Date(Math.round(new Date(d).getTime() / 86400000) * 86400000)
+}
+
 export function computeProration(
   grandTotalMonthly: number,
-  cycleStart: Date,
+  _cycleStart: Date,
   cycleEnd:   Date,
   joiningDate?:     Date | null,
   lastWorkingDay?:  Date | null
 ): ProrationResult {
-  const totalDays = daysBetween(cycleStart, cycleEnd)
-  let payableDays = totalDays
-  let isProrated  = false
+  const { monthStart, monthEnd } = payrollMonthBounds(cycleEnd)
+  const totalDays = daysBetween(monthStart, monthEnd)
+  let from = monthStart
+  let to   = monthEnd
+  let isProrated = false
 
-  if (joiningDate && joiningDate > cycleStart && joiningDate <= cycleEnd) {
-    payableDays = daysBetween(joiningDate, cycleEnd)
-    isProrated  = true
+  if (joiningDate) {
+    const j = dayOf(joiningDate)
+    if (j > monthStart) { from = j; isProrated = true }
+  }
+  if (lastWorkingDay) {
+    const l = dayOf(lastWorkingDay)
+    if (l < monthEnd) { to = l; isProrated = true }
   }
 
-  if (lastWorkingDay && lastWorkingDay >= cycleStart && lastWorkingDay < cycleEnd) {
-    payableDays = daysBetween(cycleStart, lastWorkingDay)
-    isProrated  = true
-  }
-
+  const payableDays = to < from ? 0 : daysBetween(from, to)
   const proratedGross = r2((grandTotalMonthly / totalDays) * payableDays)
   return { totalDays, payableDays, isProrated, proratedGross }
 }
