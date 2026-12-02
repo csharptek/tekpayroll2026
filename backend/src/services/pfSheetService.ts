@@ -34,16 +34,22 @@ const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100
 const r0 = (n: number) => Math.round(Number(n) || 0)
 const cleanName = (n: string) => String(n || '').split('|')[0].replace(/\s+/g, ' ').trim()
 
-function monthEndOf(payrollMonth: string): Date {
+export function monthEndOf(payrollMonth: string): Date {
   const [y, m] = payrollMonth.split('-').map(n => parseInt(n))
   return new Date(Date.UTC(y, m, 0, 23, 59, 59))
 }
 
-function lwdInMonth(lwd: Date | null | undefined, start: Date, end: Date): Date | null {
+export function monthStartOf(payrollMonth: string): Date {
+  const [y, m] = payrollMonth.split('-').map(n => parseInt(n))
+  return new Date(Date.UTC(y, m - 1, 1, 0, 0, 0))
+}
+
+// PF returns are filed per calendar month (1st to month end), not per payroll cycle.
+// An exit is reported in the return of the calendar month the last working day falls in.
+function lwdInMonth(lwd: Date | null | undefined, payrollMonth: string): Date | null {
   if (!lwd) return null
   const d = new Date(lwd)
-  const e = new Date(end); e.setHours(23, 59, 59, 999)
-  return d >= new Date(start) && d <= e ? d : null
+  return d >= monthStartOf(payrollMonth) && d <= monthEndOf(payrollMonth) ? d : null
 }
 
 /** Earnings rounded to the rupee; HYI is the balancing line so lines always add up to gross */
@@ -100,7 +106,7 @@ export async function buildEntryRows(cycleId: string, employeeIds?: string[]): P
         totalDays,
         workedDays,
         ncpDays:    Math.max(0, totalDays - workedDays),
-        lwd:        lwdInMonth(emp.lastWorkingDay, (e as any).cycle.cycleStart, (e as any).cycle.cycleEnd),
+        lwd:        lwdInMonth(emp.lastWorkingDay, (e as any).cycle.payrollMonth),
         zeroWage:   false,
         isExtra:    false,
       }
@@ -138,7 +144,7 @@ export async function getExtraMeta(cycle: PfCycle, employeeIds: string[]): Promi
       payableDays: payable,
       lopDays:     lopMap.get(e.id) || 0,
       zeroWage:    Boolean((e as any).pfZeroWage),
-      lwd:         lwdInMonth(e.lastWorkingDay, cycle.cycleStart, cycle.cycleEnd),
+      lwd:         lwdInMonth(e.lastWorkingDay, cycle.payrollMonth),
     }
   }
   return out

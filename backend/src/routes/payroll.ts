@@ -5,7 +5,7 @@ import { AppError } from '../middleware/errorHandler'
 import { createAuditLog } from '../middleware/audit'
 import { AuditAction, PayrollStatus } from '@prisma/client'
 import { calculatePayrollForEmployee, isBonusMonth, getEsiConfig, getSalaryInputForDate } from '../services/payrollEngine'
-import { buildEntryRows, buildExtraRows, getExtraMeta, writePfSheet, writeEcr, writeEsic } from '../services/pfSheetService'
+import { buildEntryRows, buildExtraRows, getExtraMeta, writePfSheet, writeEcr, writeEsic, monthStartOf, monthEndOf } from '../services/pfSheetService'
 import { saveFile, readFile, deleteFile } from '../utils/fileStorage'
 import { payslipSasUrl } from '../utils/payslipBlob'
 import { getPayrollEligibleEmployees, syncLeaveLopForCycle } from '../services/payrollEligibility'
@@ -817,14 +817,13 @@ payrollRouter.get('/cycles/:id/pf-sheet/employees', requireSuperAdmin, async (re
   // Candidates: eligible employees not in the run
   //   + anyone whose last working day falls in this month (any status, incl. F&F settled)
   //   + employees on unpaid leave (reported with 0 wages)
-  const monthEnd = new Date(cycle.cycleEnd); monthEnd.setHours(23, 59, 59, 999)
   const sel = { id: true, name: true, employeeCode: true, department: true, status: true, pfZeroWage: true, lastWorkingDay: true }
   const [eligible, exitedInMonth, unpaidLeave, skips] = await Promise.all([
     getPayrollEligibleEmployees(cycle.cycleStart, { id: { notIn: entryIds } }, cycle.cycleEnd),
     prisma.employee.findMany({
-      // LWD on/after cycle start — includes exits after cycle end (e.g. LWD 30 Nov for a 26 Oct–25 Nov cycle),
-      // who worked the whole cycle but are no longer active/on notice when the sheet is generated
-      where: { id: { notIn: entryIds }, lastWorkingDay: { gte: cycle.cycleStart }, joiningDate: { lte: monthEnd }, isTrainee: false, excludeFromPayroll: false },
+      // PF is per calendar month: exits with LWD in this calendar month (1st–month end) are reported here,
+      // incl. LWD after cycle end (e.g. 30 Nov for a 26 Oct–25 Nov cycle). No separate return next month.
+      where: { id: { notIn: entryIds }, lastWorkingDay: { gte: monthStartOf(cycle.payrollMonth), lte: monthEndOf(cycle.payrollMonth) }, isTrainee: false, excludeFromPayroll: false },
       select: sel,
     }),
     prisma.employee.findMany({
