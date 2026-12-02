@@ -822,7 +822,9 @@ payrollRouter.get('/cycles/:id/pf-sheet/employees', requireSuperAdmin, async (re
   const [eligible, exitedInMonth, unpaidLeave, skips] = await Promise.all([
     getPayrollEligibleEmployees(cycle.cycleStart, { id: { notIn: entryIds } }, cycle.cycleEnd),
     prisma.employee.findMany({
-      where: { id: { notIn: entryIds }, lastWorkingDay: { gte: cycle.cycleStart, lte: monthEnd }, isTrainee: false, excludeFromPayroll: false },
+      // LWD on/after cycle start — includes exits after cycle end (e.g. LWD 30 Nov for a 26 Oct–25 Nov cycle),
+      // who worked the whole cycle but are no longer active/on notice when the sheet is generated
+      where: { id: { notIn: entryIds }, lastWorkingDay: { gte: cycle.cycleStart }, joiningDate: { lte: monthEnd }, isTrainee: false, excludeFromPayroll: false },
       select: sel,
     }),
     prisma.employee.findMany({
