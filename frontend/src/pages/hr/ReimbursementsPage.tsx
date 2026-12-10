@@ -69,7 +69,6 @@ function ApproveModal({ reimb, onClose }: { reimb: any; onClose: () => void }) {
 
   function submit() {
     setError('')
-    if (!cycleId) return setError('Select a payroll cycle')
     if (!payslipLabel.trim()) return setError('Payslip label is required')
     if (!amount || Number(amount) <= 0) return setError('Invalid amount')
     mut.mutate()
@@ -85,10 +84,10 @@ function ApproveModal({ reimb, onClose }: { reimb: any; onClose: () => void }) {
         </div>
 
         <div>
-          <label className="text-xs font-medium text-slate-500 mb-1 block">Payroll cycle <span className="text-rose-500">*</span></label>
+          <label className="text-xs font-medium text-slate-500 mb-1 block">Payroll cycle</label>
           <select className="input" value={cycleId} onChange={e => setCycleId(e.target.value)}>
-            <option value="">Select a cycle…</option>
-            {(cycles || []).map((c: any) => (
+            <option value="">Next payroll (auto)</option>
+            {(cycles || []).filter((c: any) => c.status !== 'LOCKED').map((c: any) => (
               <option key={c.id} value={c.id}>
                 {c.payrollMonth} — {c.status}
               </option>
@@ -196,7 +195,6 @@ function DirectAddModal({ onClose }: { onClose: () => void }) {
     setError('')
     if (!employeeId) return setError('Select employee')
     if (!amount || Number(amount) <= 0) return setError('Enter valid amount')
-    if (autoApprove && !cycleId) return setError('Cycle is required when auto-approving')
     if (autoApprove && !payslipLabel.trim()) return setError('Payslip label is required when auto-approving')
 
     const fd = new FormData()
@@ -251,16 +249,16 @@ function DirectAddModal({ onClose }: { onClose: () => void }) {
 
         <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
           <input type="checkbox" checked={autoApprove} onChange={e => setAuto(e.target.checked)} className="rounded border-slate-300" />
-          Auto-approve and attach to a payroll cycle now
+          Auto-approve (adds to payroll)
         </label>
 
         {autoApprove && (
           <div className="space-y-3 pl-4 border-l-2 border-blue-200">
             <div>
-              <label className="text-xs font-medium text-slate-500 mb-1 block">Cycle <span className="text-rose-500">*</span></label>
+              <label className="text-xs font-medium text-slate-500 mb-1 block">Cycle</label>
               <select className="input" value={cycleId} onChange={e => setCycleId(e.target.value)}>
-                <option value="">Select cycle…</option>
-                {(cycles || []).map((c: any) => (
+                <option value="">Next payroll (auto)</option>
+                {(cycles || []).filter((c: any) => c.status !== 'LOCKED').map((c: any) => (
                   <option key={c.id} value={c.id}>{c.payrollMonth} — {c.status}</option>
                 ))}
               </select>
@@ -327,7 +325,7 @@ function EditModal({ reimb, onClose }: { reimb: any; onClose: () => void }) {
         <div>
           <label className="text-xs font-medium text-slate-500 mb-1 block">Cycle</label>
           <select className="input" value={cycleId} onChange={e => setCycleId(e.target.value)}>
-            <option value="">(unassigned)</option>
+            <option value="">Next payroll (auto)</option>
             {(cycles || []).map((c: any) => (
               <option key={c.id} value={c.id}>{c.payrollMonth} — {c.status}</option>
             ))}

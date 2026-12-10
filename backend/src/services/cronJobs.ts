@@ -1,4 +1,5 @@
 import { prisma } from '../utils/prisma'
+import { attachUnassignedReimbursements } from './reimbursementAttach'
 import { getPayrollEligibleEmployees, syncLeaveLopForCycle } from './payrollEligibility'
 import { generateAndDeliverPayslips } from '../services/payslipService'
 import { startCronLog, completeCronLog } from './cronLogger'
@@ -66,6 +67,7 @@ export async function cronRunPayroll(triggeredBy: 'cron' | 'manual' = 'cron') {
 
     const { calculatePayrollForEmployee } = await import('./payrollEngine')
     await syncLeaveLopForCycle(cycle as any)
+    await attachUnassignedReimbursements(cycle.id)
     const eligibleAll = await getPayrollEligibleEmployees(cycle.cycleStart, {}, cycle.cycleEnd)
 
     // Respect payroll skips (same as manual run). Switch: AUTO_RUN_RESPECT_SKIPS (default ON)

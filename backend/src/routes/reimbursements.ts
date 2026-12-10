@@ -297,16 +297,17 @@ reimbursementRouter.post('/sa/add', requireSuperAdmin, upload.array('files', MAX
 
 reimbursementRouter.post('/:id/approve', requireSuperAdmin, async (req, res) => {
   const { cycleId, payslipLabel, amount } = req.body
-  if (!cycleId)       throw new AppError('cycleId required', 400)
   if (!payslipLabel || !String(payslipLabel).trim()) throw new AppError('payslipLabel required', 400)
 
   const r = await prisma.reimbursement.findUnique({ where: { id: req.params.id } })
   if (!r) throw new AppError('Not found', 404)
   if (r.status !== 'PENDING') throw new AppError(`Cannot approve — status is ${r.status}`, 400)
 
-  const cycle = await prisma.payrollCycle.findUnique({ where: { id: cycleId }, select: { status: true } })
-  if (!cycle) throw new AppError('Cycle not found', 404)
-  if (cycle.status === 'DISBURSED') throw new AppError('Cycle is disbursed', 400)
+  if (cycleId) {
+    const cycle = await prisma.payrollCycle.findUnique({ where: { id: cycleId }, select: { status: true } })
+    if (!cycle) throw new AppError('Cycle not found', 404)
+    if (cycle.status === 'DISBURSED') throw new AppError('Cycle is disbursed', 400)
+  }
 
   const finalAmount = amount !== undefined ? Number(amount) : Number(r.amount)
   if (!finalAmount || finalAmount <= 0) throw new AppError('Invalid amount', 400)
@@ -315,7 +316,7 @@ reimbursementRouter.post('/:id/approve', requireSuperAdmin, async (req, res) => 
     where: { id: r.id },
     data: {
       status:         'APPROVED',
-      cycleId,
+      cycleId:        cycleId || null,
       payslipLabel:   String(payslipLabel).trim(),
       amount:         finalAmount,
       approvedBy:     req.user!.id,
@@ -329,7 +330,7 @@ reimbursementRouter.post('/:id/approve', requireSuperAdmin, async (req, res) => 
     action: AuditAction.UPDATE,
     recordId: r.id,
     targetEmployeeId: r.employeeId,
-    description: `Reimbursement approved: ₹${finalAmount} cycle ${cycleId}`,
+    description: `Reimbursement approved: ₹${finalAmount} cycle ${cycleId || 'next payroll (auto)'}`,
   })
 
   try {

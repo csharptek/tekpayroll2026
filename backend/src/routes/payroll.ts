@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { attachUnassignedReimbursements, unassignedReimbWhere } from '../services/reimbursementAttach'
 import { authenticate, requireSuperAdmin } from '../middleware/auth'
 import { prisma } from '../utils/prisma'
 import { AppError } from '../middleware/errorHandler'
@@ -93,6 +94,7 @@ payrollRouter.post('/cycles/:id/run', requireSuperAdmin, async (req, res) => {
   }
 
   await syncLeaveLopForCycle(cycle as any)
+  await attachUnassignedReimbursements(cycle.id)
   // Optional partial run: only (re)calculate the given employees, leave other entries untouched
   const onlyIds: string[] | null = Array.isArray(req.body?.employeeIds) && req.body.employeeIds.length
     ? req.body.employeeIds.map(String)
@@ -340,7 +342,7 @@ payrollRouter.post('/dry-run', requireSuperAdmin, async (req, res) => {
       if (override.lopDays === undefined || override.reimbursements === undefined) {
         const [lopEntry, reimbs] = await Promise.all([
           prisma.lopEntry.findFirst({ where: { employeeId: emp.id, cycle: { payrollMonth } } }),
-          prisma.reimbursement.aggregate({ where: { employeeId: emp.id, cycle: { payrollMonth }, status: { in: ['APPROVED', 'PAID'] } }, _sum: { amount: true } }),
+          prisma.reimbursement.aggregate({ where: { OR: [{ employeeId: emp.id, cycle: { payrollMonth }, status: { in: ['APPROVED', 'PAID'] } }, unassignedReimbWhere(emp.id)] }, _sum: { amount: true } }),
         ])
         if (override.lopDays === undefined)        lopDays     = Number(lopEntry?.lopDays || 0)
         if (override.reimbursements === undefined)  reimbAmount = Number(reimbs._sum.amount || 0)
